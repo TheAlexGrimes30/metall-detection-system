@@ -1,0 +1,9 @@
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: separate; border-spacing: 0 3px; text-align: left; font-size: .875rem; }
+th, td { padding: .6rem .65rem; min-width: 4.2rem; }
+th { background: var(--soft); color: #4a5e79; font-size: .78rem; font-weight: 600; }
+td { overflow-wrap: anywhere; }
+tbody tr:nth-child(even) td { background: #f6f8fb; }
+tr > :first-child { border-radius: .55rem 0 0 .55rem; }
+tr > :last-child { border-radius: 0 .55rem .55rem 0; }
+.table-link { display: inline-block; font-weight: 600; white-space: nowrap; }
