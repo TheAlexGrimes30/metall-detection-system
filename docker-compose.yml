@@ -1,11 +1,22 @@
+x-postgres-env: &postgres-env
+  POSTGRES_DB: ${POSTGRES_DB:-metal_detection}
+  POSTGRES_USER: ${POSTGRES_USER:-metal_detection}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-metal_detection}
+
 services:
-  app:
-    build: .
+  frontend:
+    build: ./Frontend
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8080:80"
+    restart: unless-stopped
+
+  backend:
+    build: ./Backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://metal_detection:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/metal_detection
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY to a random secret of at least 32 characters}
+      <<: *postgres-env
+      POSTGRES_HOST: postgres
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-novoforge-local-development-key-change-me}
+      UVICORN_ROOT_PATH: /api
     depends_on:
       postgres:
         condition: service_healthy
@@ -13,14 +24,11 @@ services:
 
   postgres:
     image: postgres:17
-    environment:
-      POSTGRES_DB: metal_detection
-      POSTGRES_USER: metal_detection
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    environment: *postgres-env
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U metal_detection -d metal_detection"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
       interval: 5s
       timeout: 5s
       retries: 10

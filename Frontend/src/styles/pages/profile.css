@@ -1,0 +1,5 @@
+.profile-card { width: min(100%, 38rem); }
+.profile-card dl { margin-bottom: 1rem; }
+.profile-card dl > div { display: grid; grid-template-columns: 8rem minmax(0, 1fr); padding: .6rem 0; border-bottom: 1px solid var(--border); }
+.profile-card dt { font-weight: 600; }
+.profile-card dd { overflow-wrap: anywhere; }

@@ -1,0 +1,23 @@
+.brand { color: #fff; }
+.brand-name { display: flex; align-items: center; gap: .65rem; font-size: 1.2rem; font-weight: 650; white-space: nowrap; }
+.brand-mark { display: inline-grid; place-items: center; width: .82rem; height: .82rem; margin-inline: .15rem; transform: rotate(45deg); border: 1.5px solid currentColor; }
+.brand-mark::after { content: ''; width: 45%; height: 45%; background: currentColor; }
+.brand-caption { display: block; margin-top: .45rem; color: #b0c1db; font-size: .7rem; font-weight: 600; }
+
+.page-header { display: flex; justify-content: space-between; align-items: start; gap: .75rem; min-height: 3.5rem; }
+.page-header p { color: var(--muted); font-size: .8rem; margin-top: .28rem; }
+.page-header > :last-child:not(:first-child) { flex-shrink: 0; }
+.card { min-width: 0; padding: clamp(.85rem, 1.15vw, 1.15rem); background: var(--surface); border-radius: var(--radius); }
+.card h2 { margin-bottom: .6rem; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+.pill { display: inline-flex; align-items: center; width: fit-content; min-height: 1.5rem; padding: .2rem .55rem; background: var(--soft); border-radius: 999px; font-size: .75rem; color: #204fbf; font-weight: 600; white-space: nowrap; }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+.metrics dt { font-weight: 600; font-size: .88rem; }
+.metrics dd { margin-top: .36rem; color: #215af0; font-size: clamp(1.35rem, 2.2vw, 1.85rem); font-weight: 650; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 740px) {
+  .page-header { min-height: 0; flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
