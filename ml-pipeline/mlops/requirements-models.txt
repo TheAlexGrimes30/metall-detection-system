@@ -1,0 +1,2 @@
+rfdetr==1.9.3
+ultralytics==8.4.227
