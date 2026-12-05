@@ -13,6 +13,7 @@ from src.inspections import router as inspections_router
 async def lifespan(app: FastAPI):
     get_secret_key()
     await global_init(database_url_from_env())
+
     try:
         yield
     finally:
@@ -27,4 +28,3 @@ app.include_router(inspections_router)
 @app.post('/initialize')
 async def initialize(user: Annotated[User, Depends(get_current_user)]):
     return {'message': 'Initialized'}
-

@@ -1,0 +1,60 @@
+from typing import Annotated
+
+import jwt
+from fastapi import Depends
+from fastapi.concurrency import run_in_threadpool
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from jwt.exceptions import InvalidTokenError
+from pwdlib import PasswordHash
+
+from src.db.models.user import User
+
+from ..repository import AuthRepository
+from ..utils.token import get_secret_key
+from .exceptions import *
+
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl='auth/token')
+password_hash = PasswordHash.recommended()
+
+__AuthServiceDependency = Annotated['AuthService', Depends()]
+
+
+class AuthService:
+    def __init__(self, auth_repository: Annotated[AuthRepository, Depends()]):
+        self._auth_repository = auth_repository
+
+    async def login_user(
+        self: __AuthServiceDependency, form: OAuth2PasswordRequestForm
+    ) -> User:
+        user = await self._auth_repository.get_user(form.username)
+        valid = (
+            await run_in_threadpool(
+                password_hash.verify,
+                form.password,
+                user.password_hash,
+            )
+            if user
+            else False
+        )
+        if not valid or user is None or user.is_deleted:
+            raise AuthServiceInvalidUserException
+        return user
+
+    async def get_current_user(
+        self: __AuthServiceDependency,
+        token: Annotated[str, Depends(oauth2_scheme)],
+    ) -> User:
+        try:
+            payload = jwt.decode(
+                token,
+                get_secret_key(),
+                algorithms=['HS256'],
+                options={'require': ['sub', 'exp', 'iat']},
+            )
+            user_id = int(payload['sub'])
+        except (InvalidTokenError, ValueError, TypeError):
+            raise AuthServiceInvalidTokenException
+        user = await self._auth_repository.get_user_by_id(user_id)
+        if user is None or user.is_deleted:
+            raise AuthServiceUnknownUserException
+        return user
