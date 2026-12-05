@@ -3,6 +3,18 @@ x-postgres-env: &postgres-env
   POSTGRES_USER: ${POSTGRES_USER:-metal_detection}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-metal_detection}
 
+x-airflow-env: &airflow-env
+  AIRFLOW__CORE__SQL_ALCHEMY_CONN: postgresql+psycopg2://metal_detection:metal_detection@postgres:5432/metal_detection
+  AIRFLOW__CORE__EXECUTOR: CeleryExecutor
+  AIRFLOW__CELERY__BROKER_URL: redis://redis:6379/0
+  AIRFLOW__CELERY__RESULT_BACKEND: db+postgresql://metal_detection:metal_detection@postgres:5432/metal_detection
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+  AIRFLOW__WEBSERVER__BASE_URL: http://localhost:8081
+  AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-airflow-secret-key-change-me}
+  AIRFLOW_VAR_MLFLOW_TRACKING_URI: http://mlflow:5000
+  AIRFLOW_VAR_UNIFIED_DATASET_PATH: /opt/unified_dataset
+
 services:
   frontend:
     build: ./Frontend
@@ -35,5 +47,166 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # ==================== MLOps: MLflow ====================
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    command: >
+      bash -c "mlflow server
+      --host 0.0.0.0
+      --port 5000
+      --backend-store-uri postgresql+psycopg2://metal_detection:metal_detection@postgres:5432/metal_detection
+      --default-artifact-root /mlflow/artifacts"
+    ports:
+      - "127.0.0.1:5000:5000"
+    environment:
+      <<: *postgres-env
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - mlflow_artifacts:/mlflow/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ==================== MLOps: Airflow ====================
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  airflow-webserver:
+    image: apache/airflow:2.10.4-python3.12
+    command: webserver
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      <<: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./unified_dataset:/opt/unified_dataset:ro
+      - ./Backend:/opt/airflow/Backend:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-scheduler:
+    image: apache/airflow:2.10.4-python3.12
+    command: scheduler
+    environment:
+      <<: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./unified_dataset:/opt/unified_dataset:ro
+      - ./Backend:/opt/airflow/Backend:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-worker:
+    image: apache/airflow:2.10.4-python3.12
+    command: celery worker
+    environment:
+      <<: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./unified_dataset:/opt/unified_dataset:ro
+      - ./Backend:/opt/airflow/Backend:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-init:
+    image: apache/airflow:2.10.4-python3.12
+    command: version
+    environment:
+      <<: *airflow-env
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: "no"
+
+  # ==================== MLOps: Monitoring ====================
+  prometheus:
+    image: prom/prometheus:latest
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--web.listen-address=0.0.0.0:9090'
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_PASSWORD:-admin}
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ==================== MLOps: Model Retraining ====================
+  ml-retraining:
+    build: ./Backend
+    command: >
+      bash -c "python src/train_model.py"
+    environment:
+      <<: *postgres-env
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_EXPERIMENT_NAME: metal-defect-detection
+      UNIFIED_DATASET_PATH: /opt/unified_dataset
+    volumes:
+      - ./unified_dataset:/opt/unified_dataset:ro
+      - mlflow_models:/opt/models
+    depends_on:
+      mlflow:
+        condition: service_healthy
+    profiles:
+      - ml-retraining
+    restart: "no"
+
 volumes:
   postgres_data:
+  mlflow_artifacts:
+  prometheus_data:
+  grafana_data:
+  mlflow_models:

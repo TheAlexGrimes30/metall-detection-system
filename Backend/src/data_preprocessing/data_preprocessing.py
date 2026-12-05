@@ -171,3 +171,15 @@ def run_preprocess_pipeline(
 
         output_file = output_path / f"{image_path.stem}.npy"
         save_preprocessed(processed, output_file, as_uint8=False)
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="ETL preprocessing pipeline for metal defect dataset")
+    parser.add_argument("--input", required=True, help="Input images folder")
+    parser.add_argument("--output", required=True, help="Output folder for .npy files")
+    parser.add_argument("--config", default=None, help="Path to YAML config (optional)")
+    args = parser.parse_args()
+
+    run_preprocess_pipeline(args.input, args.output, args.config)
