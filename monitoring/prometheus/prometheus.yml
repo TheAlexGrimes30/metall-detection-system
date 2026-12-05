@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: "backend"
+    static_configs:
+      - targets: ["backend:8000"]
+    metrics_path: /metrics
+    scrape_interval: 15s
+
+  - job_name: "mlflow"
+    static_configs:
+      - targets: ["mlflow:5000"]
+
+  - job_name: "airflow-webserver"
+    static_configs:
+      - targets: ["airflow-webserver:8080"]
+
+  - job_name: "airflow-scheduler"
+    static_configs:
+      - targets: ["airflow-scheduler:8080"]
