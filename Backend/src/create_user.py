@@ -7,14 +7,14 @@ from getpass import getpass
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
-from src.auth import password_hash
-from src.db.db_session import (
+from .db.db_session import (
     close_db,
     create_session,
     database_url_from_env,
     global_init,
 )
-from src.db.models.user import User
+from .db.models.user import User
+from .features.auth.service.service import password_hash
 
 
 async def main():
@@ -33,7 +33,12 @@ async def main():
         async with create_session() as session:
             if await session.scalar(select(User).where(User.name == args.username)):
                 parser.error('Username already exists')
-            session.add(User(name=args.username, password_hash=await run_in_threadpool(password_hash.hash, password)))
+            session.add(
+                User(
+                    name=args.username,
+                    password_hash=await run_in_threadpool(password_hash.hash, password),
+                )
+            )
             await session.commit()
     finally:
         await close_db()
