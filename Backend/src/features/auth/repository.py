@@ -1,15 +1,12 @@
 from sqlalchemy import select
 
 from ...db.models.user import User
-from ...shared.dependency import SessionDependency
+from ...shared.meta.repository import Repository
 
 
-class AuthRepository:
-    def __init__(self, session: SessionDependency):
-        print('AuthRepository dependency')
-        self._session = session
-
+class AuthRepository(Repository):
     async def get_user_by_id(self, user_id: int) -> User | None:
+        print(f'{self._session=}')
         return await self._session.get(User, user_id)
 
     async def get_user(self, username: str) -> User | None:

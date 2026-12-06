@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Self
 
 import jwt
 from fastapi import Depends
@@ -16,7 +16,11 @@ from .exceptions import *
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl='auth/token')
 password_hash = PasswordHash.recommended()
 
-__AuthServiceDependency = Annotated['AuthService', Depends()]
+
+def _get_auth_service(
+        auth_repository: Annotated[AuthRepository, Depends()]
+) -> 'AuthService':
+    return AuthService(auth_repository)
 
 
 class AuthService:
@@ -24,7 +28,8 @@ class AuthService:
         self._auth_repository = auth_repository
 
     async def login_user(
-        self: __AuthServiceDependency, form: OAuth2PasswordRequestForm
+        self: Annotated[Self, Depends(_get_auth_service)],
+        form: OAuth2PasswordRequestForm
     ) -> User:
         user = await self._auth_repository.get_user(form.username)
         valid = (
@@ -41,7 +46,7 @@ class AuthService:
         return user
 
     async def get_current_user(
-        self: __AuthServiceDependency,
+        self: Annotated[Self, Depends(_get_auth_service)],
         token: Annotated[str, Depends(oauth2_scheme)],
     ) -> User:
         try:

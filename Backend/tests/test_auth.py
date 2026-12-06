@@ -6,16 +6,16 @@ import jwt
 import pytest
 
 from main import app
-from src import auth
 from src.db.db_session import get_session
 from src.db.models.user import User
+from src.features.auth.service.service import password_hash
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.fixture
 def user():
-    return User(id=7, name='alice', password_hash=auth.password_hash.hash('correct-password'), is_deleted=False)
+    return User(id=7, name='alice', password_hash=password_hash.hash('correct-password'), is_deleted=False)
 
 
 @pytest.fixture
