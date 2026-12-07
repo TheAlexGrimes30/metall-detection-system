@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 
 from ...db.models.user import User
+from ...shared.dependency.settings import AuthSettingsDependency
 from ...shared.http_exceptions import credentials_error
 from .dto import *
 from .repository import *
@@ -28,12 +29,13 @@ class AuthController:
     async def login(
         self: Annotated[Self, Depends(_get_auth_controller)],
         form: Annotated[OAuth2PasswordRequestForm, Depends()],
+        settings: AuthSettingsDependency
     ):
         try:
             user = await self._auth_service.login_user(form)
         except AuthServiceException:
             raise credentials_error()
-        return Token(access_token=create_access_token(user.id))
+        return Token(access_token=create_access_token(user.id, settings))
 
     @auth_router.get('/me', response_model=UserResponse)
     async def me(

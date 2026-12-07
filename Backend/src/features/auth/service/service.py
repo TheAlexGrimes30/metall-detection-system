@@ -9,8 +9,8 @@ from pwdlib import PasswordHash
 
 from src.db.models.user import User
 
+from ....shared.dependency.settings import AuthSettingsDependency
 from ..repository import AuthRepository
-from ..utils.token import get_secret_key
 from .exceptions import *
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl='auth/token')
@@ -18,7 +18,7 @@ password_hash = PasswordHash.recommended()
 
 
 def _get_auth_service(
-        auth_repository: Annotated[AuthRepository, Depends()]
+    auth_repository: Annotated[AuthRepository, Depends()],
 ) -> 'AuthService':
     return AuthService(auth_repository)
 
@@ -29,7 +29,7 @@ class AuthService:
 
     async def login_user(
         self: Annotated[Self, Depends(_get_auth_service)],
-        form: OAuth2PasswordRequestForm
+        form: OAuth2PasswordRequestForm,
     ) -> User:
         user = await self._auth_repository.get_user(form.username)
         valid = (
@@ -48,12 +48,14 @@ class AuthService:
     async def get_current_user(
         self: Annotated[Self, Depends(_get_auth_service)],
         token: Annotated[str, Depends(oauth2_scheme)],
+        settings: AuthSettingsDependency,
     ) -> User:
+        print(f'<get_current_user> {settings=}, {id(settings)=}')
         try:
             payload = jwt.decode(
                 token,
-                get_secret_key(),
-                algorithms=['HS256'],
+                settings.jwt_secret_key.get_secret_value(),
+                algorithms=[settings.algorithm],
                 options={'require': ['sub', 'exp', 'iat']},
             )
             user_id = int(payload['sub'])

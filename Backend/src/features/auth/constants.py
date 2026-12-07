@@ -1,1 +1,0 @@
-ACCESS_TOKEN_EXP_SECS = 86400  # 24 hours
