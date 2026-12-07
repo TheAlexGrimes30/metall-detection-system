@@ -1,4 +1,4 @@
-from ..dependency import SessionDependency
+from ..dependency.session import SessionDependency
 
 
 class Repository:
