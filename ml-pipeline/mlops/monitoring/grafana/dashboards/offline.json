@@ -1,0 +1,46 @@
+{
+  "uid": "metal-offline",
+  "title": "GC10-DET Offline",
+  "schemaVersion": 39,
+  "time": {"from": "now-6h", "to": "now"},
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Последний результат этапа (1 — успех)",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "metal-prometheus"},
+      "targets": [{"refId": "A", "expr": "metal_offline_success", "legendFormat": "{{model}} / {{stage}}"}]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Длительность этапа",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "metal-prometheus"},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": []},
+      "targets": [{"refId": "A", "expr": "metal_offline_duration_seconds", "legendFormat": "{{model}} / {{stage}}"}]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Изображения в выборках",
+      "gridPos": {"x": 0, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "metal-prometheus"},
+      "targets": [
+        {"refId": "A", "expr": "metal_offline_dataset_train_images", "legendFormat": "{{model}} / train"},
+        {"refId": "B", "expr": "metal_offline_dataset_val_images", "legendFormat": "{{model}} / val"},
+        {"refId": "C", "expr": "metal_offline_dataset_test_images", "legendFormat": "{{model}} / test"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "mAP50–95 на валидации",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "metal-prometheus"},
+      "targets": [{"refId": "A", "expr": "metal_offline_val_map50_95", "legendFormat": "{{model}}"}]
+    }
+  ]
+}

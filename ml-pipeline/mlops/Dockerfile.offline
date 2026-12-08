@@ -1,0 +1,21 @@
+FROM apache/airflow:3.2.2-python3.12
+
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /opt/ml /opt/pipeline /opt/airflow/state /work /dvc-store \
+    && chown airflow:0 /opt/ml /opt/airflow/state /work /dvc-store \
+    && chmod g=u /opt/airflow/state /work /dvc-store
+
+USER airflow
+COPY mlops/requirements-models.txt mlops/requirements-offline.txt /opt/pipeline/
+RUN python -m venv /opt/ml \
+    && /opt/ml/bin/pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.9.1 torchvision==0.24.1 \
+    && /opt/ml/bin/pip install --no-cache-dir -r /opt/pipeline/requirements-models.txt -r /opt/pipeline/requirements-offline.txt
+
+COPY yolo/ /opt/pipeline/yolo/
+COPY faster_rcnn/ /opt/pipeline/faster_rcnn/
+COPY rfdetr_nano/ /opt/pipeline/rfdetr_nano/
+COPY mlops/model_store.py mlops/pipeline.py /opt/pipeline/
+COPY mlops/dags/ /opt/airflow/dags/
+ENV MPLBACKEND=Agg YOLO_CONFIG_DIR=/work/ultralytics PYTHONUNBUFFERED=1

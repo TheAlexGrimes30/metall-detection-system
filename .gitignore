@@ -1,5 +1,57 @@
-**/.env
-**/__pycache__/
-**/.venv/
-Frontend/node_modules/
-Frontend/dist/
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Python and Jupyter
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.ipynb_checkpoints/
+.coverage
+.coverage.*
+htmlcov/
+*.egg-info/
+
+# Frontend builds and dependencies
+node_modules/
+/Frontend/dist/
+/Frontend/.vite/
+
+# Local editor and OS files
+.idea/
+.DS_Store
+Thumbs.db
+
+# Datasets and generated annotations
+/datasets/
+/processed_dataset/
+[Gg][Cc]10-[Dd][Ee][Tt]/
+/severstal_analytics/data/raw/
+/severstal_analytics/data/processed/
+/unified_dataset/images/
+/unified_dataset/labels/
+/*.zip
+/*.7z
+/*.tar.gz
+/ml-pipeline/**/*.zip
+/ml-pipeline/**/*.7z
+/ml-pipeline/**/*.tar.gz
+
+# Model training and exports
+runs/
+weights/
+checkpoints/
+*.cache
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.safetensors
+*.torchscript
+*.engine
+*.tflite
