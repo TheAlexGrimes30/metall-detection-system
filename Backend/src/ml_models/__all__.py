@@ -1,4 +1,3 @@
-from .model_a import ModelA
-from .model_b import ModelB
+from .model_base import DetectionResult, ModelBase
 
-__all__ = ['ModelA', 'ModelB']
+__all__ = ['DetectionResult', 'ModelBase']

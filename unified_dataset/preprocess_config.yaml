@@ -1,0 +1,7 @@
+# Preprocessing configuration for metal defect dataset
+target_size: [256, 256]
+apply_normalization: true
+
+# Dataset statistics from EDA (GC10-DET grayscale)
+dataset_mean: 85.695
+dataset_std: 25.074
