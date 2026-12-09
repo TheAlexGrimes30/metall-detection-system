@@ -38,7 +38,7 @@ DDL = (
     id UUID NOT NULL,
     user_id INTEGER NOT NULL,
     type imagetype NOT NULL,
-    original_image_id UUID NOT NULL,
+    original_image_id UUID,
     metadata_ VARCHAR,
     dt_uploaded TIMESTAMP WITHOUT TIME ZONE NOT NULL,
     is_deleted BOOLEAN NOT NULL,

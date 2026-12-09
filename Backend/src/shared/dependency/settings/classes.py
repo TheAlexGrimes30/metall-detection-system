@@ -19,7 +19,8 @@ class AuthSettings(ConfigSection):
 class StorageSettings(ConfigSection):
     path: Path
     backend: Literal['local'] = 'local'
-    max_file_size: int = Field(default=1073741824, gt=0)  # 1 GB
+    max_file_size: int = Field(default=1_073_741_824, gt=0)  # 1 GB
+    max_image_pixels: int = Field(default=20_000_000, gt=0)
 
 
 class Settings(ConfigSection):

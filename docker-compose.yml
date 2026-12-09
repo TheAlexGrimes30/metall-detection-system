@@ -18,18 +18,23 @@ services:
       UVICORN_ROOT_PATH: /api
       AUTH_JWT_SECRET_KEY: ${AUTH_JWT_SECRET_KEY:?}
       AUTH_ALGORITHM: ${AUTH_ALGORITHM:-HS256}
-      STORAGE_PATH: ${STORAGE_PATH:-/var/lib/myapp/storage}
+      STORAGE_PATH: /app/storage
       STORAGE_MAX_FILE_SIZE: ${STORAGE_MAX_FILE_SIZE:-10485760}
+      STORAGE_MAX_IMAGE_PIXELS: ${STORAGE_MAX_IMAGE_PIXELS:-20000000}
     depends_on:
       postgres:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000"
+    volumes:
+      - ${STORAGE_PATH}:/app/storage
     restart: unless-stopped
 
   postgres:
     image: postgres:17
     environment: *postgres-env
+    ports:
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

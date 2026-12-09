@@ -3,9 +3,9 @@ from typing import Annotated, Self
 from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 
-from ...db.models.user import User
 from ...shared.dependency.settings import AuthSettingsDependency
 from ...shared.http_exceptions import credentials_error
+from ..auth.dependency import UserDependency
 from .dto import *
 from .repository import *
 from .service import *
@@ -40,7 +40,7 @@ class AuthController:
     @auth_router.get('/me', response_model=UserResponse)
     async def me(
         self: Annotated[Self, Depends(_get_auth_controller)],
-        user: Annotated[User, Depends(AuthService.get_current_user)],
+        user: UserDependency
     ):
         return user
 

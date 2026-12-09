@@ -2,8 +2,10 @@
 
 import argparse
 import asyncio
+import os
 from getpass import getpass
 
+from dotenv import load_dotenv
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
@@ -46,4 +48,6 @@ async def main():
 
 
 if __name__ == '__main__':
+    load_dotenv()
+    print(os.environ)
     asyncio.run(main())

@@ -31,10 +31,14 @@ class Image(DBBase):
         'User', foreign_keys=user_id, back_populates='images'
     )
     type: Mapped[ImageType] = mapped_column(Enum(ImageType), default=ImageType.ORIGINAL)
-    original_image_id: Mapped[uuid.UUID] = mapped_column(ForeignKey('image.id'))
+    original_image_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey('image.id'), nullable=True
+    )
     original_image: Mapped['Image'] = relationship(
-        'Image', foreign_keys=original_image_id, remote_side=[id],
-        back_populates='derivative_images'
+        'Image',
+        foreign_keys=original_image_id,
+        remote_side=[id],
+        back_populates='derivative_images',
     )
     derivative_images: WriteOnlyMapped['Image'] = relationship(
         'Image', back_populates='original_image'
