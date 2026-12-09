@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { demoUser, getProfile, login } from '../../entities/session'
+import { getProfile, login } from '../../entities/session'
 import type { Session, User } from '../../entities/session'
 import { ApiError } from '../../shared/api/http'
 
@@ -31,5 +31,5 @@ export function useLogin(onLogin: (session: Session, user: User) => void) {
       setBusy(false)
     }
   }
-  return { busy, error, submit, enterDemo: () => onLogin({ mode: 'demo' }, demoUser) }
+  return { busy, error, submit }
 }

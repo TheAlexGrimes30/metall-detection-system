@@ -5,15 +5,13 @@ export interface User {
   name: string
 }
 
-export type Session = { mode: 'demo' } | { mode: 'api'; token: string }
+export type Session = { mode: 'api'; token: string }
 
 const sessionKey = 'novoforge.session'
-export const demoUser: User = { id: 0, name: 'Демопользователь' }
 
 export function readSession(): Session | null {
   try {
     const session = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null')
-    if (session?.mode === 'demo') return { mode: 'demo' }
     if (session?.mode === 'api' && typeof session.token === 'string') return session
   } catch {
     // Start signed out when storage is disabled or unreadable.

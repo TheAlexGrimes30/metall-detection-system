@@ -1,4 +1,3 @@
-export * from './types'
-export { InspectionProvider, useInspectionImage, useInspections } from './store'
-export { InspectionLink } from './ui/InspectionLink'
-export { DefectDetails } from './ui/DefectDetails'
+export { inspectionApi } from './api'
+export type { InspectionApi } from './api'
+export type { Inspection, InspectionResult, InspectionStatus } from './types'

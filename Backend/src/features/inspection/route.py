@@ -2,7 +2,7 @@ from typing import Annotated, Self
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from .dto import InspectionResultResponse, InspectionStatusResponse
+from .dto import InspectionListItem, InspectionResultResponse, InspectionStatusResponse
 from .service import (
     InspectionNotFinished,
     InspectionNotFound,
@@ -21,6 +21,12 @@ def _get_inspection_controller(
 class InspectionController:
     def __init__(self, inspection_service: InspectionService):
         self._inspection_service = inspection_service
+
+    @inspection_router.get('', response_model=list[InspectionListItem])
+    async def list_inspections(
+        self: Annotated[Self, Depends(_get_inspection_controller)],
+    ):
+        return await self._inspection_service.list_inspections()
 
     @inspection_router.get('/{inspection_id}/status', response_model=InspectionStatusResponse)
     async def get_status(

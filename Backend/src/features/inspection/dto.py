@@ -4,10 +4,23 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
+InspectionStatus = Literal['Ожидание', 'В работе', 'Завершено', 'Ошибка']
+
 
 class InspectionStatusResponse(BaseModel):
     id: int
-    status: Literal['Ожидание', 'В работе', 'Завершено']
+    status: InspectionStatus
+
+
+class InspectionListItem(InspectionStatusResponse):
+    product: str | None
+    line: str | None
+    operator: str
+    created_at: datetime
+    completed_at: datetime | None
+    duration_seconds: float | None
+    image_in_id: UUID | None
+    image_out_id: UUID | None
 
 
 class InspectionDefectResponse(BaseModel):

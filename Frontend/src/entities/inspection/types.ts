@@ -1,45 +1,28 @@
-export const lines = ['Линия 1', 'Линия 2', 'Линия 3']
-export const defectTypes = ['Трещина', 'Царапина', 'Раковина', 'Включение', 'Пятно'] as const
-export const statuses = ['В работе', 'Ожидание', 'Завершено', 'Проверка', 'Архив', 'Ошибка'] as const
+export type InspectionStatus = 'Ожидание' | 'В работе' | 'Завершено' | 'Ошибка'
 
-export type DefectType = typeof defectTypes[number]
-export type Status = typeof statuses[number]
-
-export interface Defect {
-  type: string
-  confidence: number
-  box: [left: number, top: number, width: number, height: number]
+export interface InspectionState {
+  id: number
+  status: InspectionStatus
 }
 
-export interface Inspection {
-  id: string
-  product: string
+export interface Inspection extends InspectionState {
+  product: string | null
   line: string | null
   operator: string
-  status: Status
-  createdAt: string
-  imageName?: string | null
-  imageId?: string | null
-  imageWidth?: number | null
-  imageHeight?: number | null
-  completedAt?: string | null
-  durationSeconds?: number | null
-  defects?: Defect[] | null
-  boxUnit?: '%' | 'px'
-  modelName?: string | null
-  simulated?: boolean
+  created_at: string
+  completed_at: string | null
+  duration_seconds: number | null
+  image_in_id: string | null
+  image_out_id: string | null
 }
 
-export type InspectionImage = { url: string; width: number; height: number }
-
-export const defectTone: Record<string, string> = {
-  Трещина: 'red',
-  Царапина: 'green',
-  Раковина: 'blue',
-  Включение: 'amber',
-  Пятно: 'violet',
-}
-
-export function inspectionIsSimulated(item: Inspection) {
-  return item.simulated ?? true
+export interface InspectionResult {
+  id: number
+  image_in_id: string | null
+  image_out_id: string | null
+  completed_at: string
+  duration_seconds: number | null
+  ml_model_id: number | null
+  defects: { type: string; confidence: number; box: [number, number, number, number] }[]
+  box_unit: 'px'
 }

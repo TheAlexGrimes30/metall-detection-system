@@ -1,89 +1,98 @@
-import '../../../styles/pages/detection.css'
+import '../../../styles/pages/inspections.css'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { DefectDetails, defectTone, inspectionIsSimulated } from '../../../entities/inspection'
-import type { Defect, Inspection } from '../../../entities/inspection'
-import { numberLabel, timeLabel } from '../../../shared/lib/format'
-import { PageHeader } from '../../../shared/ui/PageHeader'
-import { UploadButton } from '../../../shared/ui/UploadButton'
-import { useDetection } from '../model'
+import type { InspectionApi, InspectionResult, InspectionStatus } from '../../../entities/inspection'
+import { ApiError } from '../../../shared/api/http'
+import { dateLabel, numberLabel, timeLabel } from '../../../shared/lib/format'
 
-function DefectSummary({ defects }: { defects?: Defect[] | null }) {
-  if (!defects) return <p className="muted">Результаты появятся после анализа.</p>
-  if (!defects.length) return <p className="muted">Дефекты не обнаружены.</p>
-  return <ul className="list detection-summary">
-    {[...new Set(defects.map(defect => defect.type))].map(type => {
-      const matching = defects.filter(defect => defect.type === type)
-      return matching.length > 0 && <li key={type}>
-        <strong>{type}</strong> <span className="muted">{matching.length} шт. / {numberLabel.format(Math.max(...matching.map(defect => defect.confidence)))}</span>
-      </li>
-    })}
-  </ul>
-}
+const pollInterval = 2_000
 
-export function DetectionPage({ item }: { item: Inspection }) {
-  const { busy, uploading, error, preview, run, uploadImage, exportDetections } = useDetection(item)
-  const { image } = preview
-  const { defects } = item
-  const missingDemoPreview = item.imageName && !item.imageId && !image && Number(item.id.slice(2)) > 815
-  const legacyImage = item.completedAt && !item.imageName
-  const completedLabel = inspectionIsSimulated(item) ? 'Демоанализ завершён' : 'Анализ завершён'
-  const imageShape = image ? { aspectRatio: image.width / image.height, maxWidth: 460 * image.width / image.height } : undefined
+export function DetectionPage({ id, api }: { id: string; api: InspectionApi }) {
+  const [status, setStatus] = useState<InspectionStatus | null>(null)
+  const [result, setResult] = useState<InspectionResult | null>(null)
+  const [imageUrl, setImageUrl] = useState('')
+  const [error, setError] = useState('')
+  const [notFound, setNotFound] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    let timer: number | undefined
+    let objectUrl: string | undefined
+
+    async function refresh() {
+      let readingStatus = true
+      try {
+        const { status: current } = await api.status(id, signal)
+        if (signal.aborted) return
+        readingStatus = false
+        setStatus(current)
+        setError('')
+
+        if (current === 'Ожидание' || current === 'В работе') {
+          timer = window.setTimeout(refresh, pollInterval)
+        } else if (current === 'Завершено') {
+          const data = await api.result(id, signal)
+          if (signal.aborted) return
+          if (data.image_out_id) {
+            const image = await api.image(data.image_out_id, signal)
+            if (signal.aborted) return
+            objectUrl = URL.createObjectURL(image)
+            setImageUrl(objectUrl)
+          }
+          setResult(data)
+        }
+      } catch (reason) {
+        if (signal.aborted) return
+        if (readingStatus && reason instanceof ApiError) {
+          setNotFound(reason.status === 404)
+          if (reason.status === 0 || reason.status >= 500) {
+            timer = window.setTimeout(refresh, pollInterval)
+          }
+        }
+        setError(reason instanceof Error ? reason.message : 'Не удалось загрузить инспекцию.')
+      }
+    }
+
+    void refresh()
+    return () => {
+      controller.abort()
+      window.clearTimeout(timer)
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [id, api, attempt])
+
+  const completed = result ? new Date(result.completed_at) : null
 
   return <>
-    <PageHeader title="Детекция дефектов"><Link to="/inspections" className="secondary">К инспекциям</Link></PageHeader>
-    <div className="card detection-grid">
-      <section>
-        <h2>Изображение изделия · #{item.id}</h2>
-        <div className={'detection-preview' + (image ? ' has-image' : '')} style={imageShape}>
-          {image && <img src={image.url} alt={'Изображение изделия ' + item.product} />}
-          {!item.imageName && <span className="empty-image">{legacyImage ? 'Изображение отсутствует в хранилище' : 'Загрузите изображение изделия'}</span>}
-          {preview.loading && <span className="empty-image" role="status">Загрузка изображения…</span>}
-          {item.boxUnit !== 'px' && (!item.imageId || image) && defects?.map(({ type, box }, index) => <span key={index} className={'bounding-box defect-' + (defectTone[type] ?? 'blue')}
-            style={{ left: box[0] + '%', top: box[1] + '%', width: box[2] + '%', height: box[3] + '%' }}>
-            <span>{type}</span>
-          </span>)}
-        </div>
-        {item.imageName && <p className="muted image-name">{item.imageName}
-          {missingDemoPreview && ' · Предпросмотр доступен после повторной загрузки'}
-        </p>}
-        {preview.error && <div className="actions">
-          <p className="error-text" role="alert">{preview.error}</p>
-          <button className="secondary" onClick={preview.retry}>Повторить загрузку</button>
-        </div>}
-        {error && <p className="error-text" role="alert">{error}</p>}
-        <div className="actions">
-          <button className="primary" disabled={!item.imageName || busy || uploading} onClick={run}>{busy ? 'Анализ…' : 'Запустить анализ'}</button>
-          <button className="primary" disabled={!defects || busy || uploading} onClick={exportDetections}>Экспорт CSV</button>
-          <UploadButton disabled={busy} label={item.imageName ? 'Заменить изображение' : undefined} onUpload={uploadImage} />
-        </div>
-      </section>
-      <div className="detection-side">
-        <section>
-          <h2>Результаты детекции</h2>
-          <DefectSummary defects={defects} />
-        </section>
-        <section>
-          <h2>Параметры модели</h2>
-          {item.modelName && <p>Модель · {item.modelName}</p>}
-          {item.simulated === undefined && <ul className="list">
-            <li>Модель · YOLO v0.1.0</li>
-            <li>Порог уверенности · 0,70</li>
-            <li>Порог IoU · 0,45</li>
-          </ul>}
-          <p className={'pill' + (defects && !busy ? ' defect-green' : '')} role="status">
-            {busy ? 'Анализ выполняется' : defects ? completedLabel : 'Ожидание анализа'}
-          </p>
-        </section>
-      </div>
-    </div>
-    <section className="card processing-log">
-      <h2>Журнал обработки</h2>
-      {!item.imageName && !legacyImage && <p className="muted">Инспекция создана. Ожидается изображение.</p>}
-      {(item.imageName || item.completedAt) && <ul className="list">
-        {item.imageName && <li>Изображение загружено · {item.imageName}</li>}
-        {item.completedAt && <li>{timeLabel.format(new Date(item.completedAt))} · {completedLabel} · {defects?.length} деф.</li>}
-      </ul>}
-      {defects && <><h2 className="defect-details-title">Обнаружения</h2><DefectDetails defects={defects} unit={item.boxUnit} /></>}
+    <header className="page-header">
+      <h1>Инспекция № {id}</h1>
+      <Link className="secondary" to="/inspections">К списку инспекций</Link>
+    </header>
+    <section className="card inspection-result" aria-label="Результат инспекции">
+      {status && <p role="status">Статус <span className="pill">{status}</span></p>}
+      {!status && !error && <p role="status">Загрузка инспекции…</p>}
+      {status === 'Ошибка' && <p className="error-text" role="alert">Обработка изображения завершилась ошибкой.</p>}
+      {error && <>
+        <p className="error-text" role="alert">{error}</p>
+        {!notFound && <button className="secondary" onClick={() => {
+          setError('')
+          setAttempt(previous => previous + 1)
+        }}>Повторить</button>}
+      </>}
+      {status === 'Завершено' && !result && !error && <p role="status">Загрузка результата…</p>}
+      {result && <>
+        {completed && <p className="muted">Завершена {dateLabel.format(completed)} в {timeLabel.format(completed)}</p>}
+        {imageUrl ? <img className="inspection-image" src={imageUrl} alt="Результат инспекции с рамками дефектов" />
+          : <p>Изображение результата недоступно.</p>}
+        {result.defects.length > 0 ? <section>
+          <h2>Дефекты ({result.defects.length})</h2>
+          <ul>{result.defects.map((defect, index) => <li key={index}>
+            {defect.type} · {numberLabel.format(defect.confidence * 100)}%
+          </li>)}</ul>
+        </section> : <p>Дефекты не обнаружены.</p>}
+      </>}
     </section>
   </>
 }

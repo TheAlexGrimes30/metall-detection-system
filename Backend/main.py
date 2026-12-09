@@ -1,4 +1,6 @@
 from contextlib import asynccontextmanager
+from os import getenv
+from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI
@@ -8,7 +10,9 @@ from src.db.models.user import User
 from src.features.auth.route import auth_router
 from src.features.auth.service import AuthService
 from src.features.image.route import image_router
+from src.features.inspection.inference_process import InferenceProcess
 from src.features.inspection.route import inspection_router
+from src.features.inspection.yolo_worker import DEFAULT_WEIGHTS
 from src.shared.dependency.settings.getters import get_settings
 
 # from src.inspections import router as inspections_router
@@ -21,7 +25,12 @@ async def lifespan(app: FastAPI):
     await global_init(database_url_from_env())
 
     try:
-        yield
+        inference_process = InferenceProcess(Path(getenv('YOLO_WEIGHTS_PATH', str(DEFAULT_WEIGHTS))))
+        app.state.inference_process = inference_process
+        try:
+            yield
+        finally:
+            await inference_process.close()
     finally:
         await close_db()
 

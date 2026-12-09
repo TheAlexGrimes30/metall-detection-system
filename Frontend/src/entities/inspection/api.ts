@@ -1,16 +1,14 @@
 import { apiRequest, ApiError } from '../../shared/api/http'
-import type { Inspection } from './types'
-
-function inspectionPath(id: string) {
-  return '/inspections/' + id.slice(2)
-}
+import type { Inspection, InspectionResult, InspectionState } from './types'
 
 export function inspectionApi(token: string, onUnauthorized: () => void) {
-  async function request(path: string, options?: RequestInit) {
+  async function request(path: string, options: RequestInit) {
     try {
       return await apiRequest(path, options, token)
     } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onUnauthorized()
+      if (!options.signal?.aborted && error instanceof ApiError && error.status === 401) {
+        onUnauthorized()
+      }
       throw error
     }
   }
@@ -19,23 +17,21 @@ export function inspectionApi(token: string, onUnauthorized: () => void) {
     async list(signal: AbortSignal): Promise<Inspection[]> {
       return (await request('/inspections', { signal })).json()
     },
-    async create(product: string, line: string, file?: File): Promise<Inspection> {
-      const body = new FormData()
-      body.append('product', product)
-      body.append('line', line)
-      if (file) body.append('file', file)
-      return (await request('/inspections', { method: 'POST', body })).json()
-    },
-    async upload(id: string, file: File): Promise<Inspection> {
+    async create(file: File, signal: AbortSignal): Promise<{ inspection_id: number }> {
       const body = new FormData()
       body.append('file', file)
-      return (await request(inspectionPath(id) + '/image', { method: 'PUT', body })).json()
+      return (await request('/image/upload', { method: 'POST', body, signal })).json()
     },
-    async analyze(id: string): Promise<Inspection> {
-      return (await request(inspectionPath(id) + '/analyze', { method: 'POST' })).json()
+    async status(id: string, signal: AbortSignal): Promise<InspectionState> {
+      return (await request('/inspections/' + id + '/status', { signal })).json()
+    },
+    async result(id: string, signal: AbortSignal): Promise<InspectionResult> {
+      return (await request('/inspections/' + id + '/result', { signal })).json()
     },
     async image(id: string, signal: AbortSignal): Promise<Blob> {
-      return (await request(inspectionPath(id) + '/image', { signal })).blob()
+      return (await request('/image/' + encodeURIComponent(id), { signal })).blob()
     },
   }
 }
+
+export type InspectionApi = ReturnType<typeof inspectionApi>

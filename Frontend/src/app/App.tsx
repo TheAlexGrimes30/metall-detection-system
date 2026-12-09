@@ -1,61 +1,43 @@
 import '../styles/layout.css'
-import { lazy, Suspense, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useMemo, useState } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { InspectionProvider, useInspections } from '../entities/inspection'
-import type { Inspection } from '../entities/inspection'
-import type { Session, User } from '../entities/session'
+import { inspectionApi } from '../entities/inspection'
+import type { InspectionApi } from '../entities/inspection'
+import type { User } from '../entities/session'
 import { DetectionPage } from '../modules/detection'
-import { HistoryPage, Report } from '../modules/history'
-import { InspectionsPage } from '../modules/inspections'
+import { InspectionsPage, UploadPage } from '../modules/inspections'
 import { LoginPage } from '../modules/login'
-import { ProfilePage } from '../modules/profile'
 import { Brand } from '../shared/ui/Brand'
 import { useSession } from './useSession'
 
-const Analytics = lazy(() => import('../modules/analytics'))
-
-function InspectionData({ children }: { children: ReactNode }) {
-  const { pending, error, retry } = useInspections()
-  if (pending) return <p className="card" role="status">Загрузка инспекций…</p>
-  if (error) return <section className="card">
-    <p className="error-text" role="alert">{error}</p>
-    <button className="secondary" onClick={retry}>Повторить</button>
-  </section>
-  return children
-}
-
-function InspectionRoute({ children }: { children: (item: Inspection) => ReactNode }) {
+function InspectionRoute({ api }: { api: InspectionApi }) {
   const { id } = useParams()
-  const { items } = useInspections()
-  const item = items.find(inspection => inspection.id === id)
-  return <InspectionData>{item ? children(item) : <section className="card">
+  if (!id || !/^\d+$/.test(id)) return <section className="card">
     <h1>Инспекция не найдена</h1>
-    <NavLink to="/inspections">Перейти к списку инспекций</NavLink>
-  </section>}</InspectionData>
+    <NavLink to="/inspections">К списку инспекций</NavLink>
+  </section>
+  return <DetectionPage key={id} id={id} api={api} />
 }
 
-function Workspace({ user, mode, onLogout }: { user: User; mode: Session['mode']; onLogout: () => void }) {
-  const { pathname } = useLocation()
+function Workspace({ user, api, onLogout }: { user: User; api: InspectionApi; onLogout: () => void }) {
   return <div className="workspace">
     <aside className="sidebar">
       <Brand />
       <nav aria-label="Основная навигация">
-        <NavLink to="/inspections" className={({ isActive }) => isActive || pathname.startsWith('/detection/') ? 'active' : undefined}>Инспекции</NavLink>
-        <NavLink to="/analytics">Аналитика</NavLink>
-        <NavLink to="/history">История проверок</NavLink>
-        <NavLink to="/profile">Личный кабинет</NavLink>
+        <NavLink to="/inspections">Инспекции</NavLink>
+        <NavLink to="/upload">Новая инспекция</NavLink>
       </nav>
-      <p className="demo-notice">{mode === 'demo' ? 'Демонстрационные данные инспекций' : 'Демонстрационная детекция'}</p>
+      <div className="workspace-account">
+        <span>{user.name}</span>
+        <button className="secondary" onClick={onLogout}>Выйти</button>
+      </div>
     </aside>
     <main className="workspace-main">
       <Routes>
-        <Route path="/inspections" element={<InspectionData><InspectionsPage /></InspectionData>} />
-        <Route path="/detection/:id" element={<InspectionRoute>{item => <DetectionPage key={item.id} item={item} />}</InspectionRoute>} />
-        <Route path="/analytics" element={<InspectionData><Suspense fallback={<p role="status">Загрузка аналитики…</p>}><Analytics /></Suspense></InspectionData>} />
-        <Route path="/history" element={<InspectionData><HistoryPage /></InspectionData>} />
-        <Route path="/history/:id/report" element={<InspectionRoute>{item => <Report item={item} />}</InspectionRoute>} />
-        <Route path="/profile" element={<ProfilePage user={user} mode={mode} onLogout={onLogout} />} />
+        <Route path="/inspections" element={<InspectionsPage api={api} />} />
+        <Route path="/inspections/:id" element={<InspectionRoute api={api} />} />
+        <Route path="/detection/:id" element={<InspectionRoute api={api} />} />
+        <Route path="/upload" element={<UploadPage api={api} />} />
         <Route path="*" element={<Navigate to="/inspections" replace />} />
       </Routes>
     </main>
@@ -66,13 +48,15 @@ export function App() {
   const { session, user, message, restoreError, setRestoreError, setRestoreAttempt, start, end, unauthorized } = useSession()
   const location = useLocation()
   const [signedOut, setSignedOut] = useState(false)
+  const token = session?.token
+  const api = useMemo(() => token ? inspectionApi(token, unauthorized) : null, [token, unauthorized])
 
   function logout() {
     setSignedOut(true)
     end()
   }
 
-  if (session?.mode === 'api' && !user) {
+  if (session && !user) {
     if (!restoreError) return <p className="loading-screen" role="status">Проверяем сессию…</p>
     return <main className="loading-screen restore-session">
       <p className="error-text" role="alert">{restoreError}</p>
@@ -85,7 +69,7 @@ export function App() {
       </div>
     </main>
   }
-  if (!session || !user) {
+  if (!api || !user) {
     if (location.pathname !== '/login') {
       return <Navigate to="/login" replace state={signedOut ? null : { from: location.pathname + location.search }} />
     }
@@ -95,7 +79,5 @@ export function App() {
     }} message={message} />
   }
   if (location.pathname === '/login') return <Navigate to={location.state?.from ?? '/inspections'} replace />
-  return <InspectionProvider key={session.mode + user.id} session={session} user={user} onUnauthorized={unauthorized}>
-    <Workspace user={user} mode={session.mode} onLogout={logout} />
-  </InspectionProvider>
+  return <Workspace user={user} api={api} onLogout={logout} />
 }

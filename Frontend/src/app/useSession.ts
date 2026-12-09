@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { demoUser, getProfile, readSession, tokenExpiry, writeSession } from '../entities/session'
+import { getProfile, readSession, tokenExpiry, writeSession } from '../entities/session'
 import type { Session, User } from '../entities/session'
 import { ApiError } from '../shared/api/http'
 
 export function useSession() {
   const [session, setSession] = useState(readSession)
-  const [user, setUser] = useState<User | null>(() => session?.mode === 'demo' ? demoUser : null)
+  const [user, setUser] = useState<User | null>(null)
   const [message, setMessage] = useState('')
   const [restoreError, setRestoreError] = useState('')
   const [restoreAttempt, setRestoreAttempt] = useState(0)
-  const token = session?.mode === 'api' ? session.token : null
+  const token = session?.token
 
   useEffect(() => {
     if (!token || user) return

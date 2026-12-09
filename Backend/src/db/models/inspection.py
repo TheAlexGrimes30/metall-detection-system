@@ -42,4 +42,5 @@ class Inspection(DBBase):
         DateTime, nullable=False, default=lambda: datetime.now(UTC).replace(tzinfo=None)
     )
     dt_finished: Mapped[datetime] = mapped_column(DateTime, nullable=True)
+    inference_failed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     is_deleted: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)

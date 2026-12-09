@@ -1,1 +1,1 @@
-export { InspectionsPage } from './ui/InspectionsPage'
+export { InspectionsPage, UploadPage } from './ui/InspectionsPage'
