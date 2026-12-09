@@ -13,6 +13,7 @@ dependencies = [
     "python-multipart>=0.0.33",
     "pillow>=13.0.0",
     "pydantic-settings>=2.16.4",
+    "aiofiles>=25.1.0",
 ]
 
 [dependency-groups]
