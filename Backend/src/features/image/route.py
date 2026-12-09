@@ -19,7 +19,9 @@ class ImageController:
     def __init__(self, image_service: ImageService):
         self._image_service = image_service
 
-    @image_router.post('/upload', response_model=ImageUploadResponse)
+    # BEGIN: upload preprocessing
+    @image_router.post('/upload', response_model=ImagePairUploadResponse)
+    # END: upload preprocessing
     async def upload_image(
         self: Annotated[Self, Depends(_get_image_controller)],
         settings: StorageSettingsDependency,
@@ -51,4 +53,10 @@ class ImageController:
                 status_code=404,
                 detail='Unknown image'
             )
+        # BEGIN: upload preprocessing
+        if image_bytes.getbuffer()[:6] == b'\x93NUMPY':
+            return Response(
+                content=image_bytes.getvalue(), media_type='application/octet-stream'
+            )
+        # END: upload preprocessing
         return Response(content=image_bytes.getvalue(), media_type='image/jpeg')

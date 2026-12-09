@@ -3,11 +3,16 @@ from typing import Annotated, BinaryIO, Self
 
 from fastapi import Depends
 
+# BEGIN: upload preprocessing
+from fastapi.concurrency import run_in_threadpool
+
+# END: upload preprocessing
 from ....db.models.image import Image
 from ....shared.dependency.settings.classes import StorageSettings
 from ...auth.dependency import UserDependency
 from ..repository import ImageRepository
 from ..utils.image import *
+from ..utils.image import preprocess_upload
 from ..utils.uuid import is_uuid4
 from .exceptions import *
 
@@ -31,10 +36,19 @@ class ImageService:
         self: Annotated[Self, Depends(_get_image_service)],
         file: BinaryIO,
         settings: StorageSettings,
-    ) -> Image:
+    # BEGIN: upload preprocessing
+    ) -> dict[str, Image]:
+    # END: upload preprocessing
         if (image_bytes := read_image(file, settings)) is None:
             raise InvalidImageException
-        return await self._image_repository.upload_image(image_bytes, self._user.id)
+        # BEGIN: upload preprocessing
+        preprocessed = await run_in_threadpool(preprocess_upload, image_bytes)
+        if preprocessed is None:
+            raise InvalidImageException
+        return await self._image_repository.upload_image_pair(
+            image_bytes, preprocessed, self._user.id
+        )
+        # END: upload preprocessing
 
     async def get_image(
         self: Annotated[Self, Depends(_get_image_service)],

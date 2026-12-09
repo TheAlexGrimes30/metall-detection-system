@@ -13,4 +13,11 @@ class ImageUploadResponse(BaseModel):
     dt_uploaded: datetime
 
 
-__all__ = ['ImageUploadResponse']
+# BEGIN: upload preprocessing
+class ImagePairUploadResponse(BaseModel):
+    original: ImageUploadResponse
+    preprocessed: ImageUploadResponse
+
+
+__all__ = ['ImagePairUploadResponse', 'ImageUploadResponse']
+# END: upload preprocessing

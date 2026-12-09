@@ -36,6 +36,42 @@ class ImageRepository(Repository):
 
         return image
 
+    # BEGIN: upload preprocessing
+    async def upload_image_pair(
+        self, original_data: BytesIO, preprocessed_data: BytesIO, user_id: int
+    ) -> dict[str, Image]:
+        original = Image(
+            id=self._generate_image_id(),
+            user_id=user_id,
+            type=ImageType.ORIGINAL,
+        )
+        preprocessed = Image(
+            id=self._generate_image_id(),
+            user_id=user_id,
+            type=ImageType.PREPROCESSED,
+            original_image=original,
+        )
+
+        saved_keys = []
+        try:
+            for image, data in ((preprocessed, preprocessed_data), (original, original_data)):
+                key = str(image.id)
+                saved_keys.append(key)
+                await self._storage.save(key, data)
+            self._session.add_all([original, preprocessed])
+            await self._session.commit()
+        except BaseException:
+            await self._session.rollback()
+            for key in saved_keys:
+                try:
+                    await self._storage.delete(key)
+                except FileNotFoundError:
+                    pass
+            raise
+
+        return {'original': original, 'preprocessed': preprocessed}
+    # END: upload preprocessing
+
     async def get_image(self, image_id: str, user_id: int) -> BytesIO | None:
         if (
             await self._session.scalar(
