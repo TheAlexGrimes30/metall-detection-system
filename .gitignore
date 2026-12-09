@@ -44,7 +44,6 @@ Thumbs.db
 
 # Model training and exports
 runs/
-weights/
 checkpoints/
 *.cache
 *.pt
@@ -55,3 +54,6 @@ checkpoints/
 *.torchscript
 *.engine
 *.tflite
+
+# Local model weights, including the project-root weights/ directory
+weights/

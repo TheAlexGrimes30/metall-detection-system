@@ -1,33 +1,36 @@
-import argparse
 import hashlib
 import json
-import logging
-import math
 import os
 import re
 import shutil
-import subprocess
 import sys
-import time
 from dataclasses import asdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType, SimpleNamespace
 
-from model_store import MODEL_IDS, MODEL_STORE, ModelManifest, sha256_file
+import kagglehub
+from ultralytics import settings
 
-LOG = logging.getLogger(__name__)
+from integrations.dvc import restore_dataset, track_dataset
+from integrations.mlflow_tracking import (
+    MAP50_95_COLUMN,
+    download_model,
+    log_results,
+    training_run,
+)
+from integrations.prometheus import measure_stage
+from model_store import MODEL_STORE, ModelId, ModelManifest, sha256_file
+
 ML_ROOT = Path(__file__).resolve().parents[1]
 if not (ML_ROOT / "yolo").is_dir():
     ML_ROOT = Path(__file__).resolve().parent
 NOTEBOOKS = {
     "yolo26": ML_ROOT / "yolo/train_yolo26_gc10.ipynb",
     "faster_rcnn": ML_ROOT / "faster_rcnn/train_faster_rcnn_gc10.ipynb",
-    "rfdetr_nano": ML_ROOT / "rfdetr_nano/train_rfdetr_nano_gc10.ipynb",
 }
 INPUT = Path(os.getenv("PIPELINE_INPUT_DIR", "/input")).resolve()
 WORK = Path(os.getenv("PIPELINE_WORK_DIR", "/work")).resolve()
-DVC_STORE = Path(os.getenv("DVC_STORE", "/dvc-store")).resolve()
 
 
 class Notebook:
@@ -63,6 +66,9 @@ def workspace(run_key: str) -> Path:
 
 
 def dataset_source(relative: str) -> Path:
+    if not relative:
+        return Path(kagglehub.dataset_download("lirick/gc10-det")).resolve()
+
     source = (INPUT / relative).resolve()
     if not source.is_relative_to(INPUT):
         raise ValueError("Dataset must be inside the /input mount")
@@ -101,33 +107,20 @@ def make_dataset(source: Path, destination: Path):
         snapshot.replace(destination)
 
 
-def dvc(directory: Path, *args: str):
-    subprocess.run([sys.executable, "-m", "dvc", *args], cwd=directory, check=True)
-
-
-def track_dataset(directory: Path):
-    DVC_STORE.mkdir(parents=True, exist_ok=True)
-    if not (directory / ".dvc").is_dir():
-        dvc(directory, "init", "--no-scm")
-    dvc(directory, "config", "core.analytics", "false")
-    dvc(directory, "remote", "add", "--default", "--force", "local", str(DVC_STORE))
-    dvc(directory, "add", "dataset")
-    dvc(directory, "push", "dataset.dvc")
-
-
 def read_dataset(directory: Path):
     return json.loads((directory / "dataset/dataset.json").read_text(encoding="utf-8"))
 
 
-def etl(args, measurements):
-    directory = workspace(args.run_key)
-    destination = directory / "dataset"
-    if not destination.is_dir():
-        make_dataset(dataset_source(args.dataset), destination)
-    track_dataset(directory)
-    for split, samples in read_dataset(directory)["partitions"].items():
-        measurements[f"dataset_{split}_images"] = len(samples)
-    print(f"DVC dataset: {directory / 'dataset.dvc'}")
+def etl(*, run_key: str, model_id: ModelId, dataset: str):
+    with measure_stage("etl", model_id) as measurements:
+        directory = workspace(run_key)
+        destination = directory / "dataset"
+        if not destination.is_dir():
+            make_dataset(dataset_source(dataset), destination)
+        track_dataset(directory)
+        for split, samples in read_dataset(directory)["partitions"].items():
+            measurements[f"dataset_{split}_images"] = len(samples)
+        print(f"DVC dataset: {directory / 'dataset.dvc'}")
 
 
 def training_notebook(model_id: str, data, dataset: Path, temporary: Path, epochs: int, mode: str):
@@ -153,9 +146,6 @@ def training_notebook(model_id: str, data, dataset: Path, temporary: Path, epoch
     notebook.execute(8, DEVICE="cpu")
     notebook.execute(16)
     if model_id == "yolo26":
-        from ultralytics import settings
-
-        # This pipeline owns the MLflow run and uploads the serving artifacts.
         settings.update({"mlflow": False})
         notebook.execute(18)
         notebook.execute(20, BASE_TRAINING=mode)
@@ -169,69 +159,39 @@ def training_notebook(model_id: str, data, dataset: Path, temporary: Path, epoch
     return values
 
 
-def log_results(mlflow, values, manifest: ModelManifest, directory: Path, temporary: Path):
-    history = values["history"]
-    history.to_csv(temporary / "epochs.csv", index=False)
-    mlflow.log_artifact(str(temporary / "epochs.csv"))
-    for row in history.to_dict("records"):
-        metrics = {
-            re.sub(r"[^a-zA-Z0-9._/ -]", "-", name): float(value)
-            for name, value in row.items()
-            if name != "epoch" and isinstance(value, (int, float)) and math.isfinite(value)
+def train(*, run_key: str, model_id: ModelId, epochs: int, mode: str = "scratch"):
+    if epochs < 1:
+        raise ValueError("Epochs must be positive")
+    with measure_stage("train", model_id) as measurements:
+        directory = workspace(run_key)
+        dataset = directory / "dataset"
+        if not dataset.is_dir():
+            restore_dataset(directory)
+        data = read_dataset(directory)
+        params = {
+            "model_id": model_id,
+            "epochs": epochs,
+            "training_mode": mode,
+            "device": "cpu",
+            "dataset_dvc_sha256": sha256_file(directory / "dataset.dvc"),
+            "notebook_sha256": sha256_file(NOTEBOOKS[model_id]),
         }
-        mlflow.log_metrics(metrics, step=int(row["epoch"]))
-    for row in values["aggregate"].to_dict("records"):
-        split = row.pop("split")
-        row["mAP50_95"] = row.pop("mAP50–95")
-        mlflow.log_metrics({f"evaluation/{split}/{name}": float(value) for name, value in row.items()})
-    mlflow.log_artifacts(str(values["reports_dir"]), artifact_path="reports")
-    mlflow.log_artifact(str(values["training_dir"] / "learning_curves.png"), artifact_path="reports")
-    for name in ("dataset.dvc", "dataset/split_manifest.csv"):
-        mlflow.log_artifact(str(directory / name), artifact_path="dataset")
-    model_dir = temporary / "export"
-    model_dir.mkdir()
-    shutil.copyfile(values["best_weights"], model_dir / manifest.weight_name)
-    (model_dir / "model.json").write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
-    mlflow.log_artifacts(str(model_dir), artifact_path="model")
-
-
-def train(args, measurements):
-    import mlflow
-
-    directory = workspace(args.run_key)
-    pointer = directory / "dataset.dvc"
-    if not (directory / "dataset").is_dir():
-        dvc(directory, "pull", "dataset.dvc")
-    data = read_dataset(directory)
-    mlflow.set_experiment("gc10-det")
-    with mlflow.start_run(run_name=args.model) as run, TemporaryDirectory(prefix="train-", dir=directory) as tmp:
-        temporary = Path(tmp)
-        mlflow.log_params({
-            "model_id": args.model, "epochs": args.epochs, "training_mode": args.mode, "device": "cpu",
-            "dataset_dvc_sha256": sha256_file(pointer), "notebook_sha256": sha256_file(NOTEBOOKS[args.model]),
-        })
-        mlflow.set_tag("airflow_run_id", args.run_key)
-        values = training_notebook(args.model, data, directory / "dataset", temporary, args.epochs, args.mode)
-        manifest = ModelManifest(
-            model_id=args.model, version=run.info.run_id, class_names=data["class_names"],
-            sha256=sha256_file(values["best_weights"]),
-            rfdetr_architecture=values.get("checkpoint_architecture"),
-        )
-        log_results(mlflow, values, manifest, directory, temporary)
-        val = values["aggregate"].set_index("split").loc["val", "mAP50–95"]
-        measurements["val_map50_95"] = float(val)
-        print(f"MLflow run ID: {run.info.run_id}")
+        with training_run(model_id, run_key, params) as run_id, TemporaryDirectory(prefix="train-", dir=directory) as tmp:
+            temporary = Path(tmp)
+            values = training_notebook(model_id, data, dataset, temporary, epochs, mode)
+            manifest = ModelManifest(
+                model_id=model_id, version=run_id, class_names=data["class_names"],
+                sha256=sha256_file(values["best_weights"]),
+            )
+            log_results(values, manifest, directory, temporary)
+            val = values["aggregate"].set_index("split").loc["val", MAP50_95_COLUMN]
+            measurements["val_map50_95"] = float(val)
+            print(f"MLflow run ID: {run_id}")
 
 
 def publish(run_id: str):
-    import mlflow
-
-    if not re.fullmatch(r"[a-f0-9]{32}", run_id):
-        raise ValueError("Expected an MLflow run ID")
-    if mlflow.get_run(run_id).info.status != "FINISHED":
-        raise ValueError("Only completed training runs can be published")
     with TemporaryDirectory(prefix="model-download-") as download:
-        model = Path(mlflow.artifacts.download_artifacts(artifact_uri=f"runs:/{run_id}/model", dst_path=download))
+        model = download_model(run_id, Path(download))
         manifest = ModelManifest.model_validate_json((model / "model.json").read_bytes())
         source = model / manifest.weight_name
         if manifest.version != run_id or sha256_file(source) != manifest.sha256:
@@ -247,53 +207,3 @@ def publish(run_id: str):
             pending_manifest.write_text(manifest.model_dump_json(indent=2), encoding="utf-8")
             pending_manifest.replace(active)
         print(f"Published {manifest.model_id} version {manifest.version}")
-
-
-def push_status(args, started, success, measurements):
-    from prometheus_client import CollectorRegistry, Gauge, push_to_gateway
-
-    gateway = os.getenv("PUSHGATEWAY_URL")
-    if not gateway:
-        return
-    registry = CollectorRegistry()
-    metrics = {"success": int(success), "duration_seconds": time.monotonic() - started} | measurements
-    for name, value in metrics.items():
-        Gauge(f"metal_offline_{name}", name.replace("_", " "), registry=registry).set(value)
-    try:
-        push_to_gateway(gateway, job="metal_offline", grouping_key={"model": args.model, "stage": args.stage},
-                        registry=registry, timeout=5)
-    except Exception:
-        LOG.exception("Unable to publish pipeline metrics")
-
-
-def main():
-    parser = argparse.ArgumentParser(description="GC10-DET offline pipeline")
-    stages = parser.add_subparsers(dest="stage", required=True)
-    prepare = stages.add_parser("etl")
-    prepare.add_argument("--dataset", required=True)
-    training = stages.add_parser("train")
-    training.add_argument("--epochs", type=int, required=True)
-    training.add_argument("--mode", choices=("scratch", "pretrained"), default="scratch")
-    publication = stages.add_parser("publish")
-    publication.add_argument("--run-id", required=True)
-    for stage in (prepare, training):
-        stage.add_argument("--run-key", required=True)
-        stage.add_argument("--model", choices=MODEL_IDS, required=True)
-    args = parser.parse_args()
-    if args.stage == "publish":
-        publish(args.run_id)
-        return
-    if args.stage == "train" and args.epochs < 1:
-        parser.error("--epochs must be positive")
-    started = time.monotonic()
-    measurements = {}
-    success = False
-    try:
-        (etl if args.stage == "etl" else train)(args, measurements)
-        success = True
-    finally:
-        push_status(args, started, success, measurements)
-
-
-if __name__ == "__main__":
-    main()

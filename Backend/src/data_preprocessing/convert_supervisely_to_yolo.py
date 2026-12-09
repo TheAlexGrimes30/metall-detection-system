@@ -3,9 +3,11 @@
 Convert Supervisely JSON annotations to YOLO format for GC10-DET dataset.
 """
 
-from pathlib import Path
+import argparse
 import json
+import tempfile
 from collections import Counter
+from pathlib import Path
 
 CLASS_NAMES = [
     "crease",
@@ -129,9 +131,6 @@ def run_self_test() -> bool:
     convert to YOLO, then validate with the EDA validator.
     Returns True if all checks pass.
     """
-    import tempfile
-    from pathlib import Path
-
     NUM_CLASSES = len(CLASS_NAMES)
 
     # Create a minimal synthetic annotation matching GC10-DET structure
@@ -270,8 +269,6 @@ def run_self_test() -> bool:
 
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Convert Supervisely JSON to YOLO format"
     )

@@ -9,13 +9,16 @@ Strategy:
 - Create stratified train/val/test split across both datasets.
 """
 
-from pathlib import Path
+import argparse
 import csv
+import random
 import shutil
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import cv2
 import numpy as np
 import yaml
-import cv2
-from collections import Counter, defaultdict
 from sklearn.model_selection import train_test_split
 
 
@@ -143,13 +146,11 @@ def create_stratified_split(
         classes = image_classes[stem]
         stratify_labels.append(classes[0] if classes else -1)
 
-    from collections import Counter as C
-    class_counts = C(stratify_labels)
+    class_counts = Counter(stratify_labels)
     min_count = min(class_counts.values())
 
     if min_count < 2:
         print("Warning: Some classes have <2 samples, using random split")
-        import random
         random.seed(random_state)
         shuffled = stems.copy()
         random.shuffle(shuffled)
@@ -167,10 +168,9 @@ def create_stratified_split(
         classes = image_classes[s]
         temp_stratify.append(classes[0] if classes else -1)
 
-    temp_counts = C(temp_stratify)
+    temp_counts = Counter(temp_stratify)
     if min(temp_counts.values()) < 2:
         print("Warning: Temp set has classes with <2 samples, using random split for val/test")
-        import random
         random.seed(random_state + 1)
         random.shuffle(temp_stems)
         n_val = int(len(temp_stems) * val_ratio_adj)
@@ -413,8 +413,6 @@ def merge_datasets(
 
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(description="Merge GC10-DET and Severstal datasets")
     parser.add_argument("--gc10-images", required=True, help="GC10-DET images folder")
     parser.add_argument("--gc10-labels", required=True, help="GC10-DET YOLO labels folder")

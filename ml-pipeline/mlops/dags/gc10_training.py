@@ -1,15 +1,11 @@
-import subprocess
+import os
 from datetime import datetime, timezone
+from urllib.request import urlopen
 
-from airflow.sdk import Param, dag, get_current_context, task
+from airflow.sdk import Param, dag, task
 
-
-def run_stage(stage: str, *arguments: str):
-    context = get_current_context()
-    subprocess.run([
-        "/opt/ml/bin/python", "/opt/pipeline/pipeline.py", stage,
-        "--run-key", context["run_id"], "--model", context["params"]["model"], *arguments,
-    ], check=True, cwd="/opt/pipeline")
+ML_PYTHON = "/opt/ml/bin/python"
+ML_ENV = {"PYTHONPATH": "/opt/pipeline"}
 
 
 @dag(
@@ -19,24 +15,40 @@ def run_stage(stage: str, *arguments: str):
     catchup=False,
     max_active_runs=1,
     params={
-        "dataset": Param("GC10-DET", type="string", minLength=1),
-        "model": Param("yolo26", enum=["yolo26", "faster_rcnn", "rfdetr_nano"]),
+        "dataset": Param("", type="string", description="Leave empty to download GC10-DET from Kaggle."),
+        "model": Param("yolo26", enum=["yolo26", "faster_rcnn"]),
         "epochs": Param(2, type="integer", minimum=1),
         "mode": Param("scratch", enum=["scratch", "pretrained"]),
     },
     tags=["gc10-det", "training"],
 )
 def gc10_training():
-    @task
-    def prepare_dataset():
-        run_stage("etl", "--dataset", get_current_context()["params"]["dataset"])
+    @task.sensor(poke_interval=10, timeout=300, mode="reschedule")
+    def wait_for_mlflow() -> bool:
+        tracking_uri = os.environ["MLFLOW_TRACKING_URI"].rstrip("/")
+        try:
+            with urlopen(f"{tracking_uri}/health", timeout=3) as response:
+                return response.status == 200
+        except OSError:
+            return False
 
-    @task
-    def train_and_evaluate():
-        params = get_current_context()["params"]
-        run_stage("train", "--epochs", str(params["epochs"]), "--mode", params["mode"])
+    @task.external_python(python=ML_PYTHON, env_vars=ML_ENV, expect_airflow=False)
+    def prepare_dataset(run_key: str, model: str, dataset: str):
+        from pipeline import etl
 
-    prepare_dataset() >> train_and_evaluate()
+        etl(run_key=run_key, model_id=model, dataset=dataset)
+
+    @task.external_python(python=ML_PYTHON, env_vars=ML_ENV, expect_airflow=False)
+    def train_and_evaluate(run_key: str, model: str, epochs: str, mode: str):
+        from pipeline import train
+
+        train(run_key=run_key, model_id=model, epochs=int(epochs), mode=mode)
+
+    run_key = "{{ run_id }}"
+    model = "{{ params.model }}"
+    prepared = prepare_dataset(run_key, model, "{{ params.dataset }}")
+    trained = train_and_evaluate(run_key, model, "{{ params.epochs }}", "{{ params.mode }}")
+    [prepared, wait_for_mlflow()] >> trained
 
 
 gc10_training()

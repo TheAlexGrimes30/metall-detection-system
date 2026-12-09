@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu 
 
 RUN useradd --uid 10001 --create-home inference
 COPY mlops/model_store.py mlops/inference.py ./
+COPY mlops/integrations/ ./integrations/
+COPY mlops/model_adapters/ ./model_adapters/
 USER inference
 ENV YOLO_CONFIG_DIR=/tmp/ultralytics YOLO_OFFLINE=1 PYTHONUNBUFFERED=1
 EXPOSE 8000

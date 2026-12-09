@@ -4,8 +4,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
+import shutil
 import unittest
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -34,7 +35,6 @@ class TestImagePreprocessing(unittest.TestCase):
         self.tmpdir.mkdir(parents=True, exist_ok=True)
 
     def tearDown(self):
-        import shutil
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def _write_gray_image(self, path: Path, h: int = 1000, w: int = 2000):

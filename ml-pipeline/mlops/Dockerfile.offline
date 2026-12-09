@@ -15,7 +15,7 @@ RUN python -m venv /opt/ml \
 
 COPY yolo/ /opt/pipeline/yolo/
 COPY faster_rcnn/ /opt/pipeline/faster_rcnn/
-COPY rfdetr_nano/ /opt/pipeline/rfdetr_nano/
 COPY mlops/model_store.py mlops/pipeline.py /opt/pipeline/
+COPY mlops/integrations/ /opt/pipeline/integrations/
 COPY mlops/dags/ /opt/airflow/dags/
 ENV MPLBACKEND=Agg YOLO_CONFIG_DIR=/work/ultralytics PYTHONUNBUFFERED=1

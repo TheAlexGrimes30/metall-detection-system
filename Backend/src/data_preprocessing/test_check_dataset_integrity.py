@@ -12,6 +12,7 @@
 - дубликаты имён файлов обнаруживаются.
 """
 
+import shutil
 import tempfile
 from pathlib import Path
 import unittest
@@ -37,7 +38,6 @@ class TestCheckDatasetIntegrity(unittest.TestCase):
         self.labels_dir.mkdir()
 
     def tearDown(self):
-        import shutil
         shutil.rmtree(self.tmpdir, ignore_errors=True)
 
     def _write_image(self, path: Path, h: int = GC10_HEIGHT, w: int = GC10_WIDTH, corrupt: bool = False):

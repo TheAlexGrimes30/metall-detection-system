@@ -6,40 +6,58 @@ Offline запускается отдельной командой Docker Compos
 
 ## Подготовка
 
-Команды выполняются из корня репозитория. По умолчанию в offline монтируется `datasets/`, а общий каталог для опубликованных весов — `runs/model-store/`. Создайте оба каталога на хосте. В `datasets/` поместите каталог `GC10-DET` с папкой `ann` и снимками либо ZIP с той же структурой. Для других путей задайте `DATASET_DIR` и `MODEL_STORE_DIR` абсолютными путями в окружении. Для обоих Compose-проектов используйте один и тот же `MODEL_STORE_DIR`.
+Команды выполняются из корня репозитория. Создайте на хосте каталог `runs/model-store/` для опубликованных весов. Для обоих Compose-проектов можно задать один и тот же абсолютный путь через `MODEL_STORE_DIR`. Чтобы скачать GC10-DET на хост и записать путь для Compose в `.env`, выполните:
+
+```powershell
+py -m pip install kagglehub
+py scripts/download_gc10_dataset.py
+```
+
+Скрипт загружает `GC10_DATASET` (по умолчанию `lirick/gc10-det`) в `datasets/GC10-DET` и добавляет `DATASET_DIR` в корневой `.env`, сохраняя остальные настройки. Для локальной копии вручную поместите ZIP или каталог GC10-DET в `datasets/` либо укажите абсолютный путь к родительскому каталогу через `DATASET_DIR`.
 
 На Linux перед запуском offline задайте `export AIRFLOW_UID=$(id -u)`, чтобы Airflow мог записывать в созданный вами каталог весов. На Docker Desktop используется UID образа по умолчанию.
 
-Оба образа используют CPU. Первоначальная сборка требует доступа к реестрам образов и пакетам Python. Режим `scratch` и инференс из опубликованных локальных весов используют локальные данные. В режиме `pretrained` при первом запуске могут загружаться стартовые веса.
+Оба образа используют CPU. Первоначальная сборка требует доступа к реестрам образов и пакетам Python. Автоматическая загрузка датасета требует доступа к Kaggle. В режиме `pretrained` при первом запуске могут загружаться стартовые веса. Инференс использует опубликованные локальные веса.
 
 ## Offline
 
+`compose.offline.yaml` подключает определения MLflow, DVC, Prometheus с Pushgateway и Grafana из каталога `compose/`. Сервисы используют общую сеть Compose. Клиент DVC работает внутри Airflow и хранит версии датасета на томе `dvc_store`.
+
 ```sh
-docker compose -f ml-pipeline/mlops/compose.offline.yaml up -d --build
+docker compose --env-file .env -f ml-pipeline/mlops/compose.offline.yaml up -d --build --wait
 ```
+
+При повторном запуске замените `--build` на `--no-build --pull never`,
+чтобы использовать локальные образы. Airflow и MLflow запускаются параллельно.
+DAG проверяет готовность MLflow перед обучением, пока идёт подготовка датасета.
+Готовность интерфейса Airflow, БД, планировщика и обработчика DAG проверяется
+через HTTP.
 
 | Интерфейс | Адрес |
 |---|---|
 | Airflow | http://localhost:8081 |
 | MLflow | http://localhost:5000 |
 | Prometheus | http://localhost:9090 |
+| Pushgateway | http://localhost:9091 |
 | Grafana | http://localhost:3000 |
 
 Airflow запускается через `standalone` для локального использования. Логин `admin`, пароль выводится при первом запуске в `docker compose -f ml-pipeline/mlops/compose.offline.yaml logs airflow`. Grafana при первом входе использует `admin` / `admin` и предлагает изменить пароль.
 
-В Airflow запустите DAG `gc10_training` вручную и задайте его параметры. `dataset` — путь относительно `datasets/`, например `GC10-DET` или `gc10-det.zip`. `model` принимает `yolo26`, `faster_rcnn` или `rfdetr_nano`. По умолчанию выполняются две эпохи с нуля. Качество модели оценивается на выборках GC10-DET, а результаты сохраняются в эксперименте `gc10-det` в MLflow.
+В Airflow запустите DAG `gc10_training` вручную и задайте его параметры. После запуска скрипта загрузки укажите `dataset=GC10-DET`; для автоматической загрузки через KaggleHub оставьте `dataset` пустым. Для другой локальной копии укажите путь относительно `DATASET_DIR`, например `GC10-DET` или `gc10-det.zip`. `model` принимает `yolo26` или `faster_rcnn`. По умолчанию выполняются две эпохи с нуля. Качество модели оценивается на выборках GC10-DET, а результаты сохраняются в эксперименте `gc10-det` в MLflow.
 
 Подготовленный датасет с разметкой и разбиением сохраняется в DVC remote на постоянном томе. Артефакты MLflow содержат `dataset.dvc` и `split_manifest.csv`. Для восстановления копии датасета в том же окружении создайте DVC-проект через `dvc init --no-scm`, настройте remote на `/dvc-store` и выполните `dvc pull dataset.dvc`, предварительно скопировав `dataset.dvc` в каталог проекта.
 
 Чтобы опубликовать выбранную версию, скопируйте ID завершённого запуска из MLflow и выполните:
 
 ```sh
-docker compose -f ml-pipeline/mlops/compose.offline.yaml exec airflow /opt/ml/bin/python /opt/pipeline/pipeline.py publish --run-id RUN_ID
+docker compose -f ml-pipeline/mlops/compose.offline.yaml exec -w /opt/pipeline airflow /opt/ml/bin/python -c "import sys; from pipeline import publish; publish(sys.argv[1])" RUN_ID
 ```
 
 Публикация проверяет контрольную сумму весов и переключает активную версию выбранной модели. Чтобы вернуть предыдущую версию, повторите команду с её ID. Online подхватит изменение при следующем запросе к этой модели.
 
 ## Online
+
+Адаптеры в `model_adapters/` загружают чекпойнты YOLO26 и Faster R-CNN и приводят результаты к общему формату. Сервис инференса выбирает адаптер по `model_id`.
 
 ```sh
 docker compose -f ml-pipeline/mlops/compose.online.yaml up -d --build

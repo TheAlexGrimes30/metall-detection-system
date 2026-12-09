@@ -1,4 +1,10 @@
 name: metall-ml-offline
+include:
+  - compose/mlflow.yaml
+  - compose/dvc.yaml
+  - compose/prometheus.yaml
+  - compose/grafana.yaml
+
 services:
   airflow:
     build:
@@ -16,10 +22,29 @@ services:
       MLFLOW_TRACKING_URI: http://mlflow:5000
       PUSHGATEWAY_URL: http://pushgateway:9091
       PIPELINE_WORK_DIR: /work
+      KAGGLEHUB_CACHE: /work/kagglehub
       DVC_STORE: /dvc-store
       MODEL_STORE: /models
     ports:
       - "127.0.0.1:8081:8080"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          import json
+          from urllib.request import urlopen
+
+          with urlopen("http://127.0.0.1:8080/api/v2/monitor/health", timeout=3) as response:
+              health = json.load(response)
+          raise SystemExit(any(health[name]["status"] != "healthy" for name in ("metadatabase", "scheduler", "dag_processor")))
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 2m
+      start_interval: 2s
     volumes:
       - airflow_data:/opt/airflow/state
       - pipeline_work:/work
@@ -28,53 +53,8 @@ services:
       - "${MODEL_STORE_DIR:-../../runs/model-store}:/models"
     depends_on:
       mlflow:
-        condition: service_healthy
-      pushgateway:
         condition: service_started
-
-  mlflow:
-    image: ghcr.io/mlflow/mlflow:v3.10.0
-    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000", "--workers", "1", "--allowed-hosts", "mlflow:5000,localhost:5000,127.0.0.1:5000", "--backend-store-uri", "sqlite:////data/mlflow.db", "--artifacts-destination", "/data/artifacts"]
-    ports:
-      - "127.0.0.1:5000:5000"
-    volumes:
-      - mlflow_data:/data
-    healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:5000/health', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-
-  pushgateway:
-    image: prom/pushgateway:v1.11.1
-    command: ["--persistence.file=/pushgateway/metrics"]
-    volumes:
-      - pushgateway_data:/pushgateway
-
-  prometheus:
-    image: prom/prometheus:v3.5.0
-    ports:
-      - "127.0.0.1:9090:9090"
-    volumes:
-      - ./monitoring/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
-
-  grafana:
-    image: grafana/grafana:12.3.8
-    ports:
-      - "127.0.0.1:3000:3000"
-    volumes:
-      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana_data:/var/lib/grafana
-    depends_on:
-      - prometheus
 
 volumes:
   airflow_data:
   pipeline_work:
-  dvc_store:
-  mlflow_data:
-  pushgateway_data:
-  prometheus_data:
-  grafana_data:

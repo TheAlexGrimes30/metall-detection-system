@@ -1,7 +1,10 @@
+import argparse
+import random
+from collections import Counter
 from pathlib import Path
+
 import cv2
 import numpy as np
-import random
 from typing import Optional
 from sklearn.model_selection import train_test_split
 
@@ -474,7 +477,6 @@ def create_stratified_split(
             stratify_labels.append(-1)
 
     # Check if any class has only 1 sample
-    from collections import Counter
     class_counts = Counter(stratify_labels)
     min_count = min(class_counts.values())
     
@@ -664,8 +666,6 @@ def preprocess_and_split(
 # ============================================================
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(description="GC10-DET preprocessing pipeline")
     parser.add_argument("--input", required=True, help="Input images folder")
     parser.add_argument("--labels", required=True, help="YOLO labels folder")

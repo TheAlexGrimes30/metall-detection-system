@@ -3,17 +3,11 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-ModelId = Literal["yolo26", "faster_rcnn", "rfdetr_nano"]
-MODEL_IDS = ("yolo26", "faster_rcnn", "rfdetr_nano")
+ModelId = Literal["yolo26", "faster_rcnn"]
+MODEL_IDS = ("yolo26", "faster_rcnn")
 MODEL_STORE = Path(os.getenv("MODEL_STORE", "/models"))
-
-
-class RFDETRArchitecture(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
-    resolution: int = Field(gt=0, multiple_of=32)
-    group_detr: int = Field(gt=0)
 
 
 class ModelManifest(BaseModel):
@@ -22,7 +16,14 @@ class ModelManifest(BaseModel):
     version: str = Field(pattern=r"^[a-zA-Z0-9._-]{1,128}$")
     class_names: tuple[str, ...] = Field(min_length=1)
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
-    rfdetr_architecture: RFDETRArchitecture | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def accept_legacy_manifests(cls, values):
+        # Older manifests for the remaining models include this unused null field.
+        if isinstance(values, dict) and values.get("rfdetr_architecture", False) is None:
+            values = {key: value for key, value in values.items() if key != "rfdetr_architecture"}
+        return values
 
     @property
     def weight_name(self) -> str:

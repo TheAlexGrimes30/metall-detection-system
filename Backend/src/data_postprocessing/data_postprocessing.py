@@ -14,6 +14,7 @@ from typing import Optional
 
 import cv2
 import numpy as np
+import yaml
 
 
 @dataclass
@@ -252,7 +253,6 @@ def save_annotated_image(
 
 def load_class_names(config_path: Path) -> list[str]:
     """Загружает имена классов из classes.yaml."""
-    import yaml
     with open(config_path, encoding="utf-8") as f:
         data = yaml.safe_load(f)
     return data.get("names", [])

@@ -2,25 +2,30 @@ import logging
 import math
 import os
 from io import BytesIO
-from pathlib import Path
 from threading import Lock
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, ImageOps, UnidentifiedImageError
-from prometheus_client import Counter, Histogram, make_asgi_app
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import JSONResponse
 
-from model_store import MODEL_IDS, MODEL_STORE, ModelId, ModelManifest, read_manifest, sha256_file
+from integrations.prometheus import mount_inference_metrics
+from model_adapters import ADAPTERS
+from model_store import (
+    MODEL_IDS,
+    MODEL_STORE,
+    ModelId,
+    ModelManifest,
+    read_manifest,
+    sha256_file,
+)
 
 LOG = logging.getLogger(__name__)
 MAX_BYTES = 16 * 1024 * 1024
 MAX_PIXELS = 24_000_000
 FORM_OVERHEAD = 64 * 1024
-REQUESTS = Counter("metal_inference_requests_total", "Inference calls", ["model", "result"])
-LATENCY = Histogram("metal_inference_seconds", "Inference latency including model loading", ["model"])
 app = FastAPI(title="Metal Detection Inference", version="1.0.0")
 app.add_middleware(
     CORSMiddleware,
@@ -28,7 +33,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
-app.mount("/metrics", make_asgi_app())
+REQUESTS, LATENCY = mount_inference_metrics(app)
 
 
 class Detection(BaseModel):
@@ -64,58 +69,6 @@ async def check_request_size(request: Request, call_next):
     return await call_next(request)
 
 
-def load_detector(manifest: ModelManifest, weights: Path):
-    names = manifest.class_names
-    if manifest.model_id == "yolo26":
-        from ultralytics import YOLO
-
-        model = YOLO(str(weights), task="detect")
-        if tuple(model.names[index] for index in range(len(model.names))) != names:
-            raise ValueError("YOLO checkpoint classes do not match the manifest")
-        return model
-    if manifest.model_id == "faster_rcnn":
-        import torch
-        from torchvision.models.detection import fasterrcnn_mobilenet_v3_large_320_fpn
-        from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
-
-        checkpoint = torch.load(weights, map_location="cpu", weights_only=True)
-        if tuple(checkpoint["class_names"]) != names:
-            raise ValueError("Faster R-CNN checkpoint classes do not match the manifest")
-        model = fasterrcnn_mobilenet_v3_large_320_fpn(
-            weights=None, weights_backbone=None, box_score_thresh=0.0,
-        )
-        features = model.roi_heads.box_predictor.cls_score.in_features
-        model.roi_heads.box_predictor = FastRCNNPredictor(features, len(names) + 1)
-        model.load_state_dict(checkpoint["model"])
-        return model.eval()
-
-    from rfdetr import RFDETRNano
-
-    architecture = manifest.rfdetr_architecture
-    if architecture is None:
-        raise ValueError("RF-DETR architecture is missing from the manifest")
-    model = RFDETRNano.from_checkpoint(weights, device="cpu", **architecture.model_dump())
-    if type(model) is not RFDETRNano or tuple(model.class_names) != names:
-        raise ValueError("RF-DETR checkpoint architecture or classes do not match the manifest")
-    return model
-
-
-def detect(model_id: str, model, image: Image.Image, threshold: float):
-    if model_id == "yolo26":
-        boxes = model.predict(image, conf=threshold, device="cpu", verbose=False)[0].boxes
-        return zip(boxes.xyxy.tolist(), boxes.cls.tolist(), boxes.conf.tolist(), strict=True)
-    if model_id == "faster_rcnn":
-        import torch
-        from torchvision.transforms.functional import to_tensor
-
-        with torch.inference_mode():
-            result = model([to_tensor(image)])[0]
-        labels = result["labels"].sub(1).tolist()
-        return zip(result["boxes"].tolist(), labels, result["scores"].tolist(), strict=True)
-    result = model.predict(image, threshold=threshold)
-    return zip(result.xyxy, result.class_id, result.confidence, strict=True)
-
-
 def decode_image(data: bytes) -> Image.Image:
     try:
         with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP", "BMP", "TIFF"]) as image:
@@ -135,6 +88,7 @@ detectors = {}
 
 def predict(manifest: ModelManifest, image: Image.Image, threshold: float) -> Prediction:
     model_id = manifest.model_id
+    adapter = ADAPTERS[model_id]
     width, height = image.size
     detections = []
     with detector_lock:
@@ -143,9 +97,9 @@ def predict(manifest: ModelManifest, image: Image.Image, threshold: float) -> Pr
             path = manifest.weights_path(MODEL_STORE)
             if sha256_file(path) != manifest.sha256:
                 raise ValueError("Checkpoint SHA-256 mismatch")
-            cached = (manifest, load_detector(manifest, path))
+            cached = (manifest, adapter.load(manifest, path))
             detectors[model_id] = cached
-        for box, class_id, confidence in detect(model_id, cached[1], image, threshold):
+        for box, class_id, confidence in adapter.predict(cached[1], image, threshold):
             class_id, confidence = int(class_id), float(confidence)
             if not (0 <= class_id < len(manifest.class_names) and threshold <= confidence <= 1):
                 continue

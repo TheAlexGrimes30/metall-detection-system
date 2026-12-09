@@ -5,8 +5,6 @@
 !yolo/*.ipynb
 !faster_rcnn/
 !faster_rcnn/*.ipynb
-!rfdetr_nano/
-!rfdetr_nano/*.ipynb
 **/__pycache__/
 **/.env
 **/.env.*

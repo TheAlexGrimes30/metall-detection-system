@@ -8,6 +8,7 @@ ETL конвейер предобработки изображений для о
 
 from __future__ import annotations
 
+import argparse
 from pathlib import Path
 from typing import Optional
 
@@ -174,8 +175,6 @@ def run_preprocess_pipeline(
 
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(description="ETL preprocessing pipeline for metal defect dataset")
     parser.add_argument("--input", required=True, help="Input images folder")
     parser.add_argument("--output", required=True, help="Output folder for .npy files")

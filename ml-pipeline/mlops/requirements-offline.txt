@@ -1,7 +1,7 @@
-rfdetr[train]==1.9.3
 mlflow-skinny==3.10.0
 dvc==3.67.0
 ipython
+kagglehub
 scikit-learn
 seaborn
 torchmetrics

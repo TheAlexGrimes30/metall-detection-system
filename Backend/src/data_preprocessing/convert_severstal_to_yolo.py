@@ -4,12 +4,13 @@ Convert Severstal Steel Defect Detection Supervisely annotations (bitmap/RLE)
 to YOLO format.
 """
 
-from pathlib import Path
-import json
+import argparse
 import base64
-import zlib
 import io
+import json
+import zlib
 from collections import Counter
+from pathlib import Path
 from typing import Optional, Dict
 
 import cv2
@@ -178,8 +179,6 @@ def convert_severstal_to_yolo(
 
 
 if __name__ == "__main__":
-    import argparse
-
     parser = argparse.ArgumentParser(
         description="Convert Severstal Supervisely bitmap annotations to YOLO format"
     )
