@@ -8,6 +8,7 @@ from src.db.models.user import User
 from src.features.auth.route import auth_router
 from src.features.auth.service import AuthService
 from src.features.image.route import image_router
+from src.features.inspection.route import inspection_router
 from src.shared.dependency.settings.getters import get_settings
 
 # from src.inspections import router as inspections_router
@@ -28,6 +29,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(lifespan=lifespan)
 app.include_router(auth_router)
 app.include_router(image_router)
+app.include_router(inspection_router)
 # app.include_router(inspections_router)
 
 

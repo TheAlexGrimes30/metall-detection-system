@@ -17,6 +17,7 @@ class ImageUploadResponse(BaseModel):
 class ImagePairUploadResponse(BaseModel):
     original: ImageUploadResponse
     preprocessed: ImageUploadResponse
+    inspection_id: int
 
 
 __all__ = ['ImagePairUploadResponse', 'ImageUploadResponse']
