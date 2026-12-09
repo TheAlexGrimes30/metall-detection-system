@@ -1,4 +1,3 @@
-import os
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -8,14 +7,16 @@ from src.db.db_session import close_db, database_url_from_env, global_init
 from src.db.models.user import User
 from src.features.auth.route import auth_router
 from src.features.auth.service import AuthService
+from src.shared.dependency.settings.getters import get_settings
 
 # from src.inspections import router as inspections_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    get_settings()  # Ensure that all required settings are present
+
     await global_init(database_url_from_env())
-    # print(os.environ)
 
     try:
         yield
